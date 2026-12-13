@@ -637,12 +637,12 @@ describe("Processor Portal - Create Order and Process Order", function () {
             // STEP 5: SAVE & PROCESS
             // =================================================
 
-            await expectedPage.clickSaveAndProcess();
+            await expectedPage.clickSaveAndProcess(orderId);
 
             addReportStep(
-                "Click Save & Process",
-                "The selected order should be saved and moved into processing.",
-                `Save & Process completed for Order ID ${orderId}.`
+                "Save & Process - Verify Expected order movement",
+                "The selected order should leave the Expected table after processing.",
+                `Order ${orderId} was removed from Expected after Save & Process.`
             );
 
             // =================================================

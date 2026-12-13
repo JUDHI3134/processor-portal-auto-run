@@ -14,10 +14,6 @@ async function getDriver() {
     const browser =
         (process.env.BROWSER || "chrome").toLowerCase();
 
-    // =====================================================
-    // DOWNLOAD DIRECTORY
-    // =====================================================
-
     ensureDownloadDir();
 
     console.log("Download directory:", DOWNLOAD_DIR);
@@ -45,6 +41,22 @@ async function getDriver() {
             "--window-size=1920,1080"
         );
 
+        // Use persistent profile locally.
+        // This profile must be the same one where you
+        // accepted the WCS external application permission.
+        if (process.env.CI !== "true") {
+
+            const chromeProfile =
+                process.env.CHROME_PROFILE ||
+                "/home/ubuntu/.wcs-selenium-profile";
+
+            options.addArguments(
+                `--user-data-dir=${chromeProfile}`
+            );
+
+            console.log("Chrome profile:", chromeProfile);
+        }
+
         // Run headless in GitHub Actions.
         if (process.env.CI === "true") {
             options.addArguments("--headless=new");
@@ -61,7 +73,6 @@ async function getDriver() {
         builder
             .forBrowser("chrome")
             .setChromeOptions(options);
-
     }
 
     // =====================================================
@@ -105,7 +116,6 @@ async function getDriver() {
         builder
             .forBrowser("MicrosoftEdge")
             .setEdgeOptions(options);
-
     }
 
     else {
@@ -135,13 +145,19 @@ async function getDriver() {
     try {
         if (process.env.CI === "true") {
             await driver.manage().window().setRect({
-                width: 1920, height: 1080, x: 0, y: 0
+                width: 1920,
+                height: 1080,
+                x: 0,
+                y: 0
             });
         } else {
             await driver.manage().window().maximize();
         }
     } catch (error) {
-        console.warn("Could not set browser window size:", error.message);
+        console.warn(
+            "Could not set browser window size:",
+            error.message
+        );
     }
 
     console.log(
