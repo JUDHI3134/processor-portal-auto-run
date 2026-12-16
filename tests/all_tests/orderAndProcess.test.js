@@ -545,8 +545,9 @@ describe("Processor Portal - Create Order and Process Order", function () {
             // Select the current top order from Expected independently of TC1's created order.
             await expectedPage.open();
 
-            // Dynamically read the Order ID and Country from the same top Expected row.
-            // Neither value is hard-coded or taken from PROCESS_COUNTRY.
+            // Wait for the Expected table to finish rendering, read its top row,
+            // then explicitly click that Order ID in the left-hand table.
+            // Do not rely on the details pane's default auto-selected order.
             const orderId = await expectedPage.getTopOrderId();
             expect(orderId, "The Expected page should contain a valid top Order ID.")
                 .to.match(/^\d+$/);
@@ -555,8 +556,10 @@ describe("Processor Portal - Create Order and Process Order", function () {
             expect(country, "The selected Expected order should have a Country value.")
                 .to.be.a("string").and.not.empty;
 
+            console.log(`Top Expected Order ID identified: ${orderId}`);
+            console.log(`Clicking Order ID ${orderId} in the left Expected table.`);
             await expectedPage.clickOrderId(orderId);
-            await expectedPage.waitForOrderDetails();
+            await expectedPage.waitForOrderDetails(orderId);
 
             const docId = await expectedPage.getDocId();
             expect(docId, "The selected Expected order should contain a valid Doc ID.")
@@ -564,8 +567,8 @@ describe("Processor Portal - Create Order and Process Order", function () {
 
             addReportStep(
                 "Open the current top order from Expected",
-                "The current top Order ID listed in Expected should open successfully.",
-                `Opened Order ID: ${orderId}; Doc ID: ${docId}; Country: ${country}.`
+                "After Expected finishes loading, the top Order ID in the left table should be clicked and the Document Details pane must show that exact Order ID.",
+                `Clicked top Order ID ${orderId}; Document Details confirmed Order# ${orderId}; Doc ID: ${docId}; Country: ${country}.`
             );
 
             await expectedPage.verifyOrderDetails({

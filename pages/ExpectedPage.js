@@ -87,30 +87,52 @@ class ExpectedPage {
 
     await this.waitForLoadingToFinish();
 
-    // Wait until an actual numeric Order ID is available
+    // Wait until the Expected table has a real, stable top Order ID.
+    // The table is Angular-rendered/virtualized, so a single numeric cell
+    // can appear before the final table render has settled.
+    let previousTopOrderId = null;
+    let stableReads = 0;
+
     await this.driver.wait(async () => {
       try {
         const cells = await this.driver.findElements(this.orderIdCells);
+        let currentTopOrderId = null;
 
         for (const cell of cells) {
           try {
-            const text = (await cell.getText()).trim();
-
+            if (!(await cell.isDisplayed())) continue;
+            const text = (await cell.getText()).replace(/\s+/g, " ").trim();
             if (/^\d+$/.test(text)) {
-              return true;
+              currentTopOrderId = text;
+              break;
             }
           } catch (error) {
-            continue;
+            // A virtualized row may be re-rendered while the table loads.
           }
         }
 
-        return false;
+        if (!currentTopOrderId) {
+          previousTopOrderId = null;
+          stableReads = 0;
+          return false;
+        }
+
+        if (currentTopOrderId === previousTopOrderId) {
+          stableReads += 1;
+        } else {
+          previousTopOrderId = currentTopOrderId;
+          stableReads = 1;
+        }
+
+        return stableReads >= 3;
       } catch (error) {
+        previousTopOrderId = null;
+        stableReads = 0;
         return false;
       }
-    }, 120000);
+    }, 120000, "Expected table did not finish rendering a stable top Order ID");
 
-    await this.driver.sleep(2000);
+    await this.driver.sleep(1000);
   }
 
   // ==========================================
@@ -211,65 +233,96 @@ class ExpectedPage {
   // ==========================================
 
   async clickOrderId(orderId) {
+    const targetOrderId = String(orderId).trim();
+    if (!/^\d+$/.test(targetOrderId)) {
+      throw new Error(`Invalid Expected Order ID: ${targetOrderId}`);
+    }
+
     const orderIdLocator = By.xpath(
-      `//table[contains(@class,'process-table')]` +
-        `//tbody//tr//td[@data-toggle='tab' and normalize-space()='${orderId}']`,
+      `//table[contains(concat(' ', normalize-space(@class), ' '), ' process-table ')]` +
+        `//tbody//tr//td[@data-toggle='tab' and normalize-space()='${targetOrderId}']`,
     );
 
+    // Do not assume the automatically displayed details pane proves that
+    // the desired top-row click has happened. Explicitly click the ID cell
+    // and verify the Order# shown in the details pane matches this ID.
+    await this.waitForPage();
     await this.waitForLoadingToFinish();
 
-    const orderIdElement = await this.driver.wait(
-      until.elementLocated(orderIdLocator),
-      120000,
-    );
-
-    await this.driver.wait(until.elementIsVisible(orderIdElement), 30000);
-
-    await this.driver.executeScript(
-      "arguments[0].scrollIntoView({block:'center'});",
-      orderIdElement,
-    );
-
-    await this.waitForLoadingToFinish();
-
-    await this.driver.sleep(1000);
-
-    try {
-      await orderIdElement.click();
-    } catch (error) {
-      await this.driver.sleep(2000);
-
-      const freshElement = await this.driver.wait(
+    const clickAndCheckSelection = async (useJavaScriptClick = false) => {
+      const cell = await this.driver.wait(
         until.elementLocated(orderIdLocator),
         60000,
       );
-
-      await this.driver.wait(until.elementIsVisible(freshElement), 30000);
-
+      await this.driver.wait(until.elementIsVisible(cell), 30000);
       await this.driver.executeScript(
-        "arguments[0].scrollIntoView({block:'center'});",
-        freshElement,
+        "arguments[0].scrollIntoView({block:'center', inline:'nearest'});",
+        cell,
       );
-
       await this.waitForLoadingToFinish();
 
-      await this.driver.sleep(1000);
-
-      try {
-        await freshElement.click();
-      } catch (secondError) {
-        await this.driver.executeScript("arguments[0].click();", freshElement);
+      // Re-find after scrolling because the virtual repeater may replace rows.
+      const freshCell = await this.driver.findElement(orderIdLocator);
+      if (useJavaScriptClick) {
+        await this.driver.executeScript("arguments[0].click();", freshCell);
+      } else {
+        await freshCell.click();
       }
+
+      return await this.driver.wait(async () => {
+        try {
+          const detailOrderId = await this.driver.executeScript(() => {
+            const text = (document.body.innerText || "").replace(/\s+/g, " ");
+            const match = text.match(/Order\s*#\s*:\s*(\d+)/i);
+            return match ? match[1] : null;
+          });
+          return detailOrderId === targetOrderId;
+        } catch (error) {
+          return false;
+        }
+      }, 30000).catch(() => false);
+    };
+
+    let selected = false;
+    try {
+      selected = await clickAndCheckSelection(false);
+    } catch (error) {
+      console.warn(`Normal click attempt failed for ${targetOrderId}: ${error.message}`);
     }
 
-    await this.driver.sleep(3000);
+    if (!selected) {
+      console.warn(
+        `Order ${targetOrderId} was not confirmed in the details pane after normal click. Retrying with JavaScript click.`,
+      );
+      selected = await clickAndCheckSelection(true);
+    }
+
+    if (!selected) {
+      const diagnostics = await this.driver.executeScript((expectedId) => {
+        const bodyText = (document.body.innerText || "").replace(/\s+/g, " ");
+        const match = bodyText.match(/Order\s*#\s*:\s*(\d+)/i);
+        return {
+          expectedOrderId: expectedId,
+          selectedOrderIdInDetails: match ? match[1] : null,
+          currentUrl: location.href,
+          orderIdCellFound: !!Array.from(document.querySelectorAll("table.process-table td[data-toggle='tab']"))
+            .find((cell) => (cell.innerText || "").trim() === expectedId),
+        };
+      }, targetOrderId);
+      throw new Error(
+        `Clicked Expected Order ID ${targetOrderId}, but the details pane did not confirm that order. Diagnostics: ${JSON.stringify(diagnostics)}`,
+      );
+    }
+
+    console.log(`Expected top Order ID ${targetOrderId} was clicked and confirmed in Document Details.`);
+    await this.waitForOrderDetails(targetOrderId);
   }
 
   // ==========================================
   // WAIT FOR ORDER DETAILS
   // ==========================================
 
-  async waitForOrderDetails() {
+  async waitForOrderDetails(expectedOrderId = null) {
     await this.driver.wait(
       until.elementLocated(this.saveAndProcessButton),
       120000,
@@ -284,7 +337,23 @@ class ExpectedPage {
 
     await this.waitForLoadingToFinish();
 
-    await this.driver.sleep(2000);
+    if (expectedOrderId !== null) {
+      const expected = String(expectedOrderId).trim();
+      await this.driver.wait(async () => {
+        try {
+          const selectedId = await this.driver.executeScript(() => {
+            const text = (document.body.innerText || "").replace(/\s+/g, " ");
+            const match = text.match(/Order\s*#\s*:\s*(\d+)/i);
+            return match ? match[1] : null;
+          });
+          return selectedId === expected;
+        } catch (error) {
+          return false;
+        }
+      }, 60000, `Document Details did not show Order# ${expected}`);
+    }
+
+    await this.driver.sleep(1000);
   }
 
   // ==========================================
