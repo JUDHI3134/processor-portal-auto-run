@@ -628,21 +628,151 @@ describe("Processor Portal - Create Order and Process Order", function () {
                 `Found ${processingSteps.length} processing steps: ${processingSteps.join(", ")}.`
             );
 
-            // =================================================
-            // STEP 5: SAVE & PROCESS
-            // =================================================
+            
+// =================================================
+// STEP 5: SAVE & PROCESS - VERIFY EXPECTED TO DROPOFF
+// =================================================
 
-            await expectedPage.clickSaveAndProcess(orderId);
+const maxProcessAttempts = 2;
+let orderMovedToDropOff = false;
 
-            addReportStep(
-                "Save & Process - Verify Expected order movement",
-                "The selected order should leave the Expected table after processing.",
-                `Order ${orderId} was removed from Expected after Save & Process.`
+for (
+    let attempt = 1;
+    attempt <= maxProcessAttempts;
+    attempt++
+) {
+    console.log("");
+    console.log(
+        `SAVE & PROCESS ATTEMPT ${attempt}/${maxProcessAttempts} FOR ORDER ${orderId}`
+    );
+
+    // Confirm the same order is still in Expected before clicking.
+    const stillInExpectedBeforeClick =
+        await expectedPage.isOrderInExpected(orderId);
+
+    if (!stillInExpectedBeforeClick) {
+        console.log(
+            `Order ${orderId} has already left Expected. No additional click will be performed.`
+        );
+    } else {
+        await expectedPage.clickSaveAndProcess(orderId);
+
+        addReportStep(
+            `Save & Process attempt ${attempt}`,
+            "Save & Process should execute for the selected Expected order.",
+            `Save & Process clicked for Order ID ${orderId}.`
+        );
+    }
+
+    // Wait for the order to leave Expected.
+    const removedFromExpected =
+        await expectedPage.waitForOrderToLeaveExpected(
+            orderId,
+            45000
+        );
+
+    console.log(
+        `Order ${orderId} removed from Expected: ${removedFromExpected}`
+    );
+
+    // Open DropOff and verify the exact same Order ID.
+    await dropOffPage.open();
+
+    console.log(
+        `Checking Order ${orderId} in DropOff after attempt ${attempt}.`
+    );
+
+    try {
+        await dropOffPage.searchOrder(orderId);
+
+        await dropOffPage.verifyOrderId(orderId);
+
+        orderMovedToDropOff = true;
+
+        console.log(
+            `SUCCESS: Order ${orderId} found in DropOff Queue.`
+        );
+
+        addReportStep(
+            "Verify Expected to DropOff movement",
+            "The selected order should be removed from Expected and available in DropOff.",
+            `Order ${orderId} was found in DropOff after Save & Process attempt ${attempt}.`
+        );
+
+        break;
+
+    } catch (dropOffError) {
+        console.log(
+            `Order ${orderId} was not found in DropOff after attempt ${attempt}.`
+        );
+
+        console.log(
+            `DropOff search error: ${dropOffError.message}`
+        );
+
+        // Check Expected again before deciding whether another click is safe.
+        await expectedPage.open();
+
+        const stillInExpected =
+            await expectedPage.isOrderInExpected(orderId);
+
+        console.log(
+            `Order ${orderId} still present in Expected: ${stillInExpected}`
+        );
+
+        if (!stillInExpected) {
+            throw new Error(
+                `Order ${orderId} has left Expected but was not found in DropOff. ` +
+                `The test will not click Save & Process again because the order is no longer in Expected.`
             );
+        }
 
-            // =================================================
-            // STEP 6: PROCESS EVERY STEP
-            // =================================================
+        if (attempt === maxProcessAttempts) {
+            throw new Error(
+                `Order ${orderId} is still in Expected and was not found in DropOff ` +
+                `after ${maxProcessAttempts} Save & Process attempts.`
+            );
+        }
+
+        console.log(
+            `Order ${orderId} is still in Expected. Retrying Save & Process.`
+        );
+
+        // Reopen the same order's details before the second click.
+        await expectedPage.clickOrderId(orderId);
+        await expectedPage.waitForOrderDetails();
+
+        const reopenedDocId = await expectedPage.getDocId();
+
+        if (String(reopenedDocId) !== String(docId)) {
+            throw new Error(
+                `Document mismatch during retry. Expected Doc ID ${docId}, ` +
+                `but reopened Doc ID ${reopenedDocId}.`
+            );
+        }
+
+        console.log(
+            `Order ${orderId} reopened successfully for retry.`
+        );
+    }
+}
+
+if (!orderMovedToDropOff) {
+    throw new Error(
+        `Order ${orderId} was not confirmed in DropOff.`
+    );
+}
+
+addReportStep(
+    "Confirm order available in DropOff",
+    "The exact Order ID should be available in DropOff before processing continues.",
+    `Order ${orderId} confirmed in DropOff.`
+);
+
+// =================================================
+// STEP 6: PROCESS EVERY STEP
+// =================================================
+
 
             for (let i = 0; i < processingSteps.length; i++) {
 

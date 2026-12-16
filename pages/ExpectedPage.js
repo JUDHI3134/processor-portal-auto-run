@@ -508,179 +508,281 @@ class ExpectedPage {
     return steps.length;
   }
 
-  // ==========================================
-  // CLICK SAVE & PROCESS
-  // ==========================================
 
-  // async clickSaveAndProcess() {
-  //   const button = await this.driver.wait(
-  //     until.elementLocated(this.saveAndProcessButton),
-  //     120000,
-  //   );
+// Check whether the exact Order ID is still present in Expected.
+async isOrderInExpected(orderId) {
+  const targetOrderId = String(orderId).trim();
 
-  //   await this.driver.wait(until.elementIsVisible(button), 30000);
+  const orderRowLocator = By.xpath(
+      `//table[contains(@class,'process-table')]//tbody//tr[` +
+      `.//td[@data-toggle='tab' and normalize-space()='${targetOrderId}']` +
+      `]`
+  );
 
-  //   await this.driver.wait(until.elementIsEnabled(button), 30000);
+  const rows = await this.driver.findElements(orderRowLocator);
 
-  //   await this.driver.executeScript(
-  //     "arguments[0].scrollIntoView({block:'center'});",
-  //     button,
-  //   );
+  for (const row of rows) {
+      try {
+          if (await row.isDisplayed()) {
+              return true;
+          }
+      } catch (error) {
+          // Ignore stale rows and continue checking.
+      }
+  }
 
-  //   await this.waitForLoadingToFinish();
+  return false;
+}
 
-  //   await this.driver.sleep(1000);
+// Wait until the exact Order ID disappears from Expected.
+// Returns false if it is still present after the timeout.
+async waitForOrderToLeaveExpected(orderId, timeout = 45000) {
+  const targetOrderId = String(orderId).trim();
 
-  //   try {
-  //     await button.click();
-  //   } catch (error) {
-  //     const freshButton = await this.driver.wait(
-  //       until.elementLocated(this.saveAndProcessButton),
-  //       60000,
-  //     );
+  try {
+      await this.driver.wait(async () => {
+          const stillPresent =
+              await this.isOrderInExpected(targetOrderId);
 
-  //     await this.driver.wait(until.elementIsVisible(freshButton), 30000);
+          return !stillPresent;
+      }, timeout, `Order ${targetOrderId} is still in Expected.`);
+      
+      console.log(
+          `Order ${targetOrderId} successfully left Expected.`
+      );
 
-  //     await this.driver.wait(until.elementIsEnabled(freshButton), 30000);
+      return true;
+  } catch (error) {
+      const stillPresent =
+          await this.isOrderInExpected(targetOrderId);
 
-  //     await this.driver.executeScript(
-  //       "arguments[0].scrollIntoView({block:'center'});",
-  //       freshButton,
-  //     );
+      console.log(
+          stillPresent
+              ? `Order ${targetOrderId} is STILL in Expected.`
+              : `Order ${targetOrderId} is no longer in Expected.`
+      );
 
-  //     await this.driver.sleep(1000);
-
-  //     try {
-  //       await freshButton.click();
-  //     } catch (secondError) {
-  //       await this.driver.executeScript("arguments[0].click();", freshButton);
-  //     }
-  //   }
-
-  //   // Wait for Angular/backend to move document
-  //   await this.driver.sleep(10000);
-
-  //   await this.waitForLoadingToFinish();
-  // }
-
+      return !stillPresent;
+  }
+}
 
 
+//   async clickSaveAndProcess(orderId) {
+//     const targetOrderId = orderId ? String(orderId).trim() : null;
 
-  async clickSaveAndProcess(orderId) {
-    const targetOrderId = orderId ? String(orderId).trim() : null;
+//     console.log(
+//         `Preparing to click Save & Process${targetOrderId ? ` for Order ID: ${targetOrderId}` : ""}`
+//     );
 
-    console.log(
-        `Preparing to click Save & Process${targetOrderId ? ` for Order ID: ${targetOrderId}` : ""}`
-    );
+//     // STEP 1: Wait for the Save & Process button
+//     let button = await this.driver.wait(
+//         until.elementLocated(this.saveAndProcessButton),
+//         120000
+//     );
 
-    // STEP 1: Wait for the Save & Process button
-    let button = await this.driver.wait(
-        until.elementLocated(this.saveAndProcessButton),
-        120000
-    );
+//     await this.driver.wait(
+//         until.elementIsVisible(button),
+//         30000
+//     );
 
-    await this.driver.wait(
-        until.elementIsVisible(button),
-        30000
-    );
+//     await this.driver.wait(
+//         until.elementIsEnabled(button),
+//         30000
+//     );
 
-    await this.driver.wait(
-        until.elementIsEnabled(button),
-        30000
-    );
+//     // STEP 2: Scroll to the button
+//     await this.driver.executeScript(
+//         "arguments[0].scrollIntoView({block:'center'});",
+//         button
+//     );
 
-    // STEP 2: Scroll to the button
-    await this.driver.executeScript(
-        "arguments[0].scrollIntoView({block:'center'});",
-        button
-    );
+//     await this.waitForLoadingToFinish();
+//     await this.driver.sleep(1000);
 
-    await this.waitForLoadingToFinish();
-    await this.driver.sleep(1000);
+//     // STEP 3: Locate the button again
+//     button = await this.driver.wait(
+//         until.elementLocated(this.saveAndProcessButton),
+//         60000
+//     );
 
-    // STEP 3: Locate the button again
-    button = await this.driver.wait(
-        until.elementLocated(this.saveAndProcessButton),
-        60000
-    );
+//     await this.driver.wait(
+//         until.elementIsVisible(button),
+//         30000
+//     );
 
-    await this.driver.wait(
-        until.elementIsVisible(button),
-        30000
-    );
+//     await this.driver.wait(
+//         until.elementIsEnabled(button),
+//         30000
+//     );
 
-    await this.driver.wait(
-        until.elementIsEnabled(button),
-        30000
-    );
+//     // STEP 4: Verify button details
+//     const buttonInfo = await this.driver.executeScript(
+//         (element) => ({
+//             text: (element.innerText || "").trim(),
+//             handler: element.getAttribute("ng-click"),
+//             disabled: element.disabled,
+//             visible: element.getClientRects().length > 0
+//         }),
+//         button
+//     );
 
-    // STEP 4: Verify button details
-    const buttonInfo = await this.driver.executeScript(
-        (element) => ({
-            text: (element.innerText || "").trim(),
-            handler: element.getAttribute("ng-click"),
-            disabled: element.disabled,
-            visible: element.getClientRects().length > 0
-        }),
-        button
-    );
+//     console.log(
+//         "SAVE & PROCESS BUTTON:",
+//         JSON.stringify(buttonInfo, null, 2)
+//     );
 
-    console.log(
-        "SAVE & PROCESS BUTTON:",
-        JSON.stringify(buttonInfo, null, 2)
-    );
+//     if (
+//         buttonInfo.disabled ||
+//         !buttonInfo.visible ||
+//         !buttonInfo.handler ||
+//         !buttonInfo.handler.includes("saveandprocess")
+//     ) {
+//         throw new Error("Save & Process button is not ready.");
+//     }
 
-    if (
-        buttonInfo.disabled ||
-        !buttonInfo.visible ||
-        !buttonInfo.handler ||
-        !buttonInfo.handler.includes("saveandprocess")
-    ) {
-        throw new Error("Save & Process button is not ready.");
-    }
+//     // STEP 5: Click exactly once
+//     console.log(
+//         `CLICKING SAVE & PROCESS ONCE${targetOrderId ? ` FOR ORDER ${targetOrderId}` : ""}`
+//     );
 
-    // STEP 5: Click exactly once
-    console.log(
-        `CLICKING SAVE & PROCESS ONCE${targetOrderId ? ` FOR ORDER ${targetOrderId}` : ""}`
-    );
+//     try {
+//         await button.click();
+//     } catch (error) {
+//         console.error("Normal click failed:", error.message);
 
-    try {
-        await button.click();
-    } catch (error) {
-        console.error("Normal click failed:", error.message);
+//         const freshButton = await this.driver.wait(
+//             until.elementLocated(this.saveAndProcessButton),
+//             60000
+//         );
 
-        const freshButton = await this.driver.wait(
-            until.elementLocated(this.saveAndProcessButton),
-            60000
-        );
+//         await this.driver.wait(
+//             until.elementIsVisible(freshButton),
+//             30000
+//         );
 
-        await this.driver.wait(
-            until.elementIsVisible(freshButton),
-            30000
-        );
+//         await this.driver.wait(
+//             until.elementIsEnabled(freshButton),
+//             30000
+//         );
 
-        await this.driver.wait(
-            until.elementIsEnabled(freshButton),
-            30000
-        );
+//         await this.driver.executeScript(
+//             "arguments[0].click();",
+//             freshButton
+//         );
+//     }
 
-        await this.driver.executeScript(
-            "arguments[0].click();",
-            freshButton
-        );
-    }
+//     console.log("Save & Process click completed.");
 
-    console.log("Save & Process click completed.");
+//     // STEP 6: Wait for application processing
+//     await this.driver.sleep(10000);
+//     await this.waitForLoadingToFinish();
 
-    // STEP 6: Wait for application processing
-    await this.driver.sleep(10000);
-    await this.waitForLoadingToFinish();
+//     console.log(
+//         `Save & Process action completed${targetOrderId ? ` for Order ID ${targetOrderId}` : ""}.`
+//     );
 
-    console.log(
-        `Save & Process action completed${targetOrderId ? ` for Order ID ${targetOrderId}` : ""}.`
-    );
+//     return true;
+// }
 
-    return true;
+
+async clickSaveAndProcess(orderId) {
+  const targetOrderId = String(orderId).trim();
+
+  console.log(
+      `Preparing Save & Process for Order ID: ${targetOrderId}`
+  );
+
+  // Confirm that the correct order is still in Expected.
+  const orderPresent =
+      await this.isOrderInExpected(targetOrderId);
+
+  if (!orderPresent) {
+      throw new Error(
+          `Order ${targetOrderId} is not present in Expected before Save & Process.`
+      );
+  }
+
+  await this.waitForLoadingToFinish();
+
+  let button = await this.driver.wait(
+      until.elementLocated(this.saveAndProcessButton),
+      120000
+  );
+
+  await this.driver.wait(
+      until.elementIsVisible(button),
+      30000
+  );
+
+  await this.driver.wait(
+      until.elementIsEnabled(button),
+      30000
+  );
+
+  await this.driver.executeScript(
+      "arguments[0].scrollIntoView({block:'center'});",
+      button
+  );
+
+  await this.waitForLoadingToFinish();
+
+  // Re-locate the button after scrolling and loading.
+  button = await this.driver.wait(
+      until.elementLocated(this.saveAndProcessButton),
+      60000
+  );
+
+  await this.driver.wait(
+      until.elementIsVisible(button),
+      30000
+  );
+
+  await this.driver.wait(
+      until.elementIsEnabled(button),
+      30000
+  );
+
+  const buttonInfo = await this.driver.executeScript(
+      (element) => ({
+          text: (element.innerText || "").trim(),
+          handler: element.getAttribute("ng-click"),
+          disabled: element.disabled,
+          visible: element.getClientRects().length > 0
+      }),
+      button
+  );
+
+  console.log(
+      "SAVE & PROCESS BUTTON:",
+      JSON.stringify(buttonInfo, null, 2)
+  );
+
+  if (
+      buttonInfo.disabled ||
+      !buttonInfo.visible ||
+      !buttonInfo.handler ||
+      !buttonInfo.handler.includes("saveandprocess")
+  ) {
+      throw new Error(
+          `Save & Process button is not ready for Order ${targetOrderId}.`
+      );
+  }
+
+  console.log(
+      `CLICKING SAVE & PROCESS FOR ORDER: ${targetOrderId}`
+  );
+
+  // Click only once in this method.
+  // The test case controls any subsequent retry after checking both queues.
+  await button.click();
+
+  console.log(
+      `Save & Process click completed for Order ${targetOrderId}.`
+  );
+
+  await this.waitForLoadingToFinish();
+
+  return true;
 }
 
 
