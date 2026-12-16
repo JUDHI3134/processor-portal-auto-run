@@ -57,6 +57,7 @@ jobs:
           set +e
           npm run test_us_authentication
           RESULT_1=$?
+          npm run test_order_and_process_email
           RESULT_2=$?
           npm run test_us_authentication
           RESULT_3=$?
