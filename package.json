@@ -20,6 +20,7 @@
     
     "test_new_order_process_email": "node utils/runTestsAndEmail.js tests/all_tests/newOrderAndProcess.test.js reports/new-order-process NewOrderAndProcessReport",
     "test_processor_portal_allTest_email": "node utils/runTestsAndEmail.js tests/all_tests/processorPortalAndGlobalSearchMerge.test.js reports/processor-portal-global-search ProcessorPortalAndGlobalSearchMergeReport",
+    "test_order_and_process_email": "node utils/runTestsAndEmail.js tests/all_tests/orderAndProcess.test.js reports/order-and-process OrderAndProcessReport",
 
     "test:all": "npx mocha tests/all_tests/newOrderAndProcess.test.js tests/all_tests/processorPortalAndGlobalSearchMerge.test.js"
   },
